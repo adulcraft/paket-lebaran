@@ -138,25 +138,3 @@ body {
 .provider-credit a:hover {
   text-decoration: underline;
 }
-
-.ramadan-greeting {
-  margin-top: 22px;
-  text-align: center;
-  padding: 0 12px;
-}
-.ramadan-greeting-title {
-  display: block;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: #06372C;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
-}
-.ramadan-greeting-sub {
-  display: block;
-  margin-top: 3px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #1B4D3E;
-  opacity: 0.88;
-}
