@@ -1,1 +1,872 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Paket Lebaran — Agen</title>
+  <link rel="icon" type="image/png" href="../shared/icons/agen-192.png" />
+  <link rel="apple-touch-icon" href="../shared/icons/agen-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+</head>
+<body>
+  <div id="app" class="max-w-lg mx-auto min-h-screen relative"></div>
+  <div id="modal-root"></div>
 
+  <script src="../shared/seed.js"></script>
+  <script src="../shared/db.js"></script>
+  <script>
+  (function () {
+    const AGENT_KEY = 'pl_active_agent_id';
+    let tab = 'home';
+    let tabHistory = ['home'];
+    let modalOpen = false;
+    let memSearch = '';
+    // 2-step Batch Massal state (matching AppSheet workflow)
+    let batchStep = 1;
+    let batchDate = PL.todayIso();
+    let batchSelected = new Set();
+    let batchRows = {}; // memberId -> { hari: number, ket: 'Setor Tunai' | 'Transfer' }
+
+    function activeAgentId() { return localStorage.getItem(AGENT_KEY) || ''; }
+    function setActiveAgent(id) { if (id) localStorage.setItem(AGENT_KEY, id); else localStorage.removeItem(AGENT_KEY); }
+
+    function pushNavState(kind) {
+      try { history.pushState({ plView: kind, tab, batchStep }, ''); } catch (e) {}
+    }
+
+    function openModal(html, skipPush = false) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4" id="modal-bg">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto slide-up shadow-2xl">${html}</div>
+      </div>`;
+      root.querySelector('#modal-bg').addEventListener('click', (e) => { if (e.target.id === 'modal-bg') closeModal(); });
+      modalOpen = true;
+      if (!skipPush) pushNavState('modal');
+      lucide.createIcons();
+    }
+    function closeModal(fromPop = false) {
+      if (!modalOpen && !document.getElementById('modal-root').innerHTML) return;
+      document.getElementById('modal-root').innerHTML = '';
+      modalOpen = false;
+      if (!fromPop && history.state && history.state.plView === 'modal') {
+        try { history.back(); } catch (e) {}
+      }
+    }
+    window.closeModal = () => closeModal(false);
+
+    window.addEventListener('popstate', () => {
+      if (modalOpen) { closeModal(true); return; }
+      if (tab === 'batch' && batchStep === 2) {
+        batchStep = 1; render(); window.scrollTo(0, 0); return;
+      }
+      if (tabHistory.length > 1) {
+        tabHistory.pop();
+        tab = tabHistory[tabHistory.length - 1] || 'home';
+        render(); window.scrollTo(0, 0);
+      } else if (tab !== 'home') {
+        tab = 'home'; tabHistory = ['home']; render(); window.scrollTo(0, 0);
+      }
+    });
+
+    function compressImageFile(file, maxSize, cb) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          cb(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function renderLogin() {
+      const s = PL.getState();
+      document.getElementById('app').innerHTML = `
+        <div class="min-h-screen hero-gradient flex flex-col justify-center px-5 py-8 fade-in">
+          <a href="../index.html" class="inline-flex items-center gap-1.5 text-emerald-100 text-xs font-semibold mb-6 w-fit">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Portal
+          </a>
+          <div class="bg-white rounded-3xl p-6 shadow-soft">
+            <div class="flex items-center gap-3 mb-5">
+              <img src="../shared/icons/agen-192.png" alt="Agen" class="w-12 h-12 rounded-full shadow-card" />
+              <div>
+                <h1 class="text-xl font-extrabold text-[#06372C]">Aplikasi Agen</h1>
+                <p class="text-xs text-slate-500">Pilih nama agen &amp; masukkan PIN</p>
+              </div>
+            </div>
+            <form id="ag-login" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Pilih Agen</label>
+                <select id="ag-pick" class="w-full px-3.5 py-3 rounded-2xl border border-slate-200 text-sm font-bold text-[#06372C]">
+                  ${s.agents.map(a => `<option value="${PL.esc(a.id)}">${PL.esc(a.id)} · ${PL.esc(a.nama)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">PIN Agen</label>
+                <input id="ag-pin" type="password" inputmode="numeric" placeholder="Default: 1234"
+                  class="w-full px-4 py-3 rounded-2xl border border-slate-200 text-center text-lg font-bold tracking-[0.35em]" required />
+              </div>
+              <div id="ag-err" class="text-xs text-rose-600 font-semibold hidden"></div>
+              <button type="submit" class="w-full py-3.5 rounded-2xl gold-banner text-white font-bold text-sm shadow-card">Masuk Panel Agen</button>
+            </form>
+            <p class="text-[11px] text-slate-400 text-center mt-4">PIN default semua agen: <b>1234</b></p>
+          </div>
+        </div>`;
+      lucide.createIcons();
+      document.getElementById('ag-login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = document.getElementById('ag-pick').value;
+        const pin = document.getElementById('ag-pin').value.trim();
+        const ag = s.agents.find(x => x.id === id);
+        if (ag && String(ag.pin || '1234') === pin) {
+          PL.requestNotifPermission();
+          setActiveAgent(id);
+          tab = 'home'; tabHistory = ['home'];
+          try { history.replaceState({ plView: 'tab', tab: 'home', batchStep: 1 }, ''); } catch (err) {}
+          render();
+        } else {
+          const err = document.getElementById('ag-err');
+          err.textContent = 'PIN tidak cocok.';
+          err.classList.remove('hidden');
+        }
+      });
+    }
+
+    function renderHome(aid) {
+      const st = PL.agentStats(aid);
+      const ag = st.agent || { id: aid, nama: aid };
+      const avatar = ag.foto ? ag.foto : '../shared/icons/agen-192.png';
+      const waSummary = `Rekap Setoran Agen *${ag.nama}* (${ag.id})\nTanggal: ${PL.fmtDate(PL.todayIso())}\nMember Binaan: ${st.memberCount}\nSetoran Hari Ini: ${PL.fmtRp(st.todayRp)}\nTotal Terkumpul: ${PL.fmtRp(st.totalRp)}\n(Tunai: ${PL.fmtRp(st.tunaiRp)} | Transfer: ${PL.fmtRp(st.transferRp)})`;
+      return `
+        <div class="hero-gradient px-4 pt-5 pb-14 relative overflow-hidden">
+          <div class="hero-arc w-64 h-64 absolute -top-24 -right-20"></div>
+          <div class="flex items-center justify-between mb-4 relative z-10">
+            <div class="flex items-center gap-2.5">
+              <button onclick="openEditProfile('${PL.esc(aid)}')" class="relative" title="Edit Profil &amp; Foto">
+                <img src="${avatar}" alt="Agen" class="w-11 h-11 rounded-full object-cover shadow-card ring-2 ring-white/40" />
+                <span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-amber-400 text-[#06372C] flex items-center justify-center"><i data-lucide="camera" class="w-2.5 h-2.5"></i></span>
+              </button>
+              <div>
+                <div class="text-[11px] font-semibold text-amber-200 uppercase">Kolektor Agen · ${PL.esc(ag.id)}</div>
+                <h1 class="text-lg font-extrabold text-white leading-tight">${PL.esc(ag.nama)}</h1>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="openEditProfile('${PL.esc(aid)}')" class="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center text-white" title="Edit Profil">
+                <i data-lucide="user-cog" class="w-4 h-4"></i>
+              </button>
+              <button onclick="agentLogout()" class="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center text-white" title="Ganti Agen">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+          <div class="bg-white/12 backdrop-blur-md border border-white/15 rounded-3xl p-4 relative z-10">
+            <div class="text-xs text-emerald-100">Total Setoran Member Binaan</div>
+            <div class="text-2xl font-extrabold text-white mt-0.5">${PL.fmtRp(st.totalRp)}</div>
+            <div class="mt-3 flex items-center gap-2">
+              <div class="flex-1 h-2 bg-white/20 rounded-full overflow-hidden">
+                <div class="h-full gold-fab rounded-full" style="width:${st.avgPct}%"></div>
+              </div>
+              <span class="text-xs font-bold text-amber-200">${st.avgPct}%</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-emerald-100 mt-1.5">
+              <span>${st.memberCount} member binaan</span>
+              <span>Hari ini: ${PL.fmtRp(st.todayRp)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 -mt-9 space-y-4 safe-pb relative z-20">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white rounded-3xl p-3.5 shadow-card">
+              <div class="text-[11px] font-semibold text-slate-500">Setor Tunai</div>
+              <div class="text-sm font-extrabold text-emerald-700 mt-1">${PL.fmtRp(st.tunaiRp)}</div>
+            </div>
+            <div class="bg-white rounded-3xl p-3.5 shadow-card">
+              <div class="text-[11px] font-semibold text-slate-500">Transfer</div>
+              <div class="text-sm font-extrabold text-sky-700 mt-1">${PL.fmtRp(st.transferRp)}</div>
+            </div>
+          </div>
+
+          <button onclick="switchTab('batch')" class="w-full gold-banner rounded-3xl p-4 text-left text-white shadow-soft flex items-center justify-between">
+            <div>
+              <div class="text-[11px] font-bold uppercase text-amber-100">Cepat &amp; Rapi</div>
+              <div class="text-base font-extrabold">Input Setoran Massal</div>
+              <div class="text-xs text-amber-50/90 mt-0.5">Pilih nama → isi hari &amp; tunai/transfer → simpan</div>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center"><i data-lucide="list-checks" class="w-5 h-5"></i></div>
+          </button>
+
+          <button onclick="copySummary(${JSON.stringify(waSummary).replace(/"/g, '&quot;')})" class="w-full cream-card border border-amber-200 rounded-3xl p-4 text-left flex items-center justify-between shadow-card">
+            <div>
+              <div class="font-bold text-sm text-[#06372C]">Salin Rekap Setoran ke WA</div>
+              <div class="text-xs text-slate-500">Siap kirim ke Admin Pusat</div>
+            </div>
+            <i data-lucide="share-2" class="w-5 h-5 text-amber-600"></i>
+          </button>
+
+          <div class="bg-white rounded-3xl p-4 shadow-card">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-bold text-sm text-[#06372C]">Member Perlu Diingatkan</h3>
+              <button onclick="switchTab('members')" class="text-xs font-bold text-emerald-700">Lihat Semua</button>
+            </div>
+            <div class="space-y-2.5">
+              ${st.members.slice().sort((a,b) => PL.memberStats(a.id).pct - PL.memberStats(b.id).pct).slice(0, 5).map(m => {
+                const ms = PL.memberStats(m.id);
+                const msg = `Assalamualaikum ${m.nama}, mengingatkan tabungan Paket Lebaran (${m.paket}). Progres saat ini ${ms.totalHari}/${ms.target} hari (${PL.fmtRp(ms.totalRp)}). Terima kasih.`;
+                return `<div class="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 last:border-0">
+                  <div class="min-w-0">
+                    <div class="font-bold text-xs text-[#06372C] truncate">${PL.esc(m.nama)}</div>
+                    <div class="text-[10px] text-slate-500">${ms.totalHari}/${ms.target} hr (${ms.pct}%) · ${PL.esc(m.paket)}</div>
+                  </div>
+                  <div class="flex gap-1.5 shrink-0">
+                    <button onclick="openQuickTx('${PL.esc(m.id)}')" class="px-2.5 py-1 rounded-xl bg-amber-50 text-amber-700 text-[11px] font-bold">+ Setor</button>
+                    ${m.wa ? `<a href="${PL.waLink(m.wa, msg)}" target="_blank" class="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i></a>` : ''}
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderAgentMembersListHtml(aid) {
+      const st = PL.agentStats(aid);
+      const q = memSearch.trim().toLowerCase();
+      const list = st.members.filter(m => !q || m.nama.toLowerCase().includes(q) || String(m.id).includes(q) || m.paket.toLowerCase().includes(q));
+      return list.map(m => {
+        const ms = PL.memberStats(m.id);
+        const msg = `Assalamualaikum ${m.nama}, info tabungan Paket Lebaran (${m.paket}): sudah masuk ${ms.totalHari}/${ms.target} hari (${PL.fmtRp(ms.totalRp)}). Sisa ${ms.sisaHari} hari. Terima kasih.`;
+        return `<div class="bg-white rounded-3xl p-3.5 shadow-card">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">#${PL.esc(m.id)}</span>
+                <span class="font-bold text-sm text-[#06372C] truncate">${PL.esc(m.nama)}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${PL.esc(m.paket)} · ${PL.fmtRp(m.setoran)}/hr</div>
+            </div>
+            <div class="flex gap-1.5 shrink-0">
+              <button onclick="openQuickTx('${PL.esc(m.id)}')" class="px-2.5 py-1.5 rounded-xl gold-fab text-white text-[11px] font-bold">+ Setor</button>
+              ${m.wa ? `<a href="${PL.waLink(m.wa, msg)}" target="_blank" class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="message-circle" class="w-4 h-4"></i></a>` : ''}
+            </div>
+          </div>
+          <div class="mt-2.5 flex items-center gap-2">
+            <div class="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${ms.pct>=100 ? 'bg-emerald-600' : 'gold-fab'} rounded-full" style="width:${ms.pct}%"></div>
+            </div>
+            <span class="text-[11px] font-bold text-[#06372C]">${ms.totalHari}/${ms.target}</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-100 text-[10px]">
+            <div class="flex items-center gap-2.5">
+              <span class="text-slate-500">Disetor: <b class="text-emerald-700">${PL.fmtRp(ms.totalRp)}</b></span>
+              <span class="text-slate-500">Sisa: <b class="text-amber-700">${PL.fmtRp(ms.sisaRp)}</b></span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold ${ms.totalHari >= ms.target ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
+              ${ms.totalHari >= ms.target ? 'Lunas' : 'Belum Lunas'}
+            </span>
+          </div>
+        </div>`;
+      }).join('') || '<div class="text-center text-sm text-slate-400 py-10">Tidak ada member yang cocok.</div>';
+    }
+
+    function updateAgentMembersListOnly(aid) {
+      const box = document.getElementById('ag-mem-list');
+      const cnt = document.getElementById('ag-mem-count');
+      const st = PL.agentStats(aid);
+      const q = memSearch.trim().toLowerCase();
+      const n = st.members.filter(m => !q || m.nama.toLowerCase().includes(q) || String(m.id).includes(q) || m.paket.toLowerCase().includes(q)).length;
+      if (cnt) cnt.textContent = `${n} member di bawah ${st.agent ? st.agent.nama : aid}`;
+      if (box) { box.innerHTML = renderAgentMembersListHtml(aid); lucide.createIcons(); }
+    }
+
+    function renderMembers(aid) {
+      const st = PL.agentStats(aid);
+      const q = memSearch.trim().toLowerCase();
+      const n = st.members.filter(m => !q || m.nama.toLowerCase().includes(q) || String(m.id).includes(q) || m.paket.toLowerCase().includes(q)).length;
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <h1 class="text-lg font-extrabold text-white">Member Binaan</h1>
+          <p id="ag-mem-count" class="text-xs text-emerald-100 mb-3">${n} member di bawah ${PL.esc(st.agent ? st.agent.nama : aid)}</p>
+          <input id="ag-mem-search" value="${PL.esc(memSearch)}" placeholder="Cari nama atau ID member..."
+            class="w-full px-3.5 py-2.5 rounded-2xl bg-white/95 text-xs font-medium focus:outline-none" />
+        </div>
+        <div id="ag-mem-list" class="px-4 py-4 space-y-2.5 safe-pb">
+          ${renderAgentMembersListHtml(aid)}
+        </div>`;
+    }
+
+    function computeBatchTotals() {
+      let tunai = 0, tf = 0, count = 0;
+      batchSelected.forEach(mid => {
+        const m = PL.getMember(mid);
+        if (!m) return;
+        const r = batchRows[mid] || { hari: 1, ket: 'Setor Tunai' };
+        const amt = (Number(m.setoran) || 0) * (Number(r.hari) || 0);
+        if (amt > 0) count++;
+        if (r.ket === 'Transfer') tf += amt; else tunai += amt;
+      });
+      return { tunai, tf, total: tunai + tf, count };
+    }
+
+    function renderBatch(aid) {
+      const st = PL.agentStats(aid);
+
+      if (batchStep === 1) {
+        return `
+          <div class="emerald-header px-4 pt-5 pb-5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-[10px] font-bold uppercase text-amber-200 tracking-wider">Langkah 1 dari 2</div>
+                <h1 class="text-lg font-extrabold text-white">Pilih Member yang Bayar</h1>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-white/15 text-amber-200 text-[11px] font-extrabold">${batchSelected.size} dipilih</span>
+            </div>
+          </div>
+          <div class="px-4 py-4 space-y-3 safe-pb">
+            <div class="bg-white rounded-3xl p-4 shadow-card space-y-3">
+              <div>
+                <label class="text-[11px] font-bold text-slate-500">Pilih Tanggal Setor</label>
+                <input id="bt-date" type="date" value="${batchDate}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm font-semibold mt-1" />
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-[#06372C]">Ketuk nama member yang bayar:</span>
+                <div class="flex gap-1.5">
+                  <button onclick="batchSelectAll('${aid}')" class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 text-[11px] font-bold">Semua</button>
+                  <button onclick="batchClear()" class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 text-[11px] font-bold">Reset</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${st.members.map(m => {
+                  const idStr = String(m.id);
+                  const active = batchSelected.has(idStr);
+                  return `<button type="button" onclick="toggleBatch('${PL.esc(idStr)}')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-bold border transition ${active ? 'bg-[#06372C] text-white border-[#06372C] shadow-card' : 'bg-white text-[#06372C] border-slate-200'}">
+                    ${PL.esc(m.nama)}
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>
+            <button onclick="goBatchStep2()" class="w-full py-3.5 rounded-2xl gold-banner text-white font-extrabold text-sm shadow-soft flex items-center justify-center gap-2">
+              Lanjut Isi Nominal (${batchSelected.size} member) <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>`;
+      }
+
+      // STEP 2 — Per-member table input (hari -> auto Rp, Tunai/Transfer per member, live summary)
+      const totals = computeBatchTotals();
+      const selectedList = Array.from(batchSelected).map(id => PL.getMember(id)).filter(Boolean);
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-[10px] font-bold uppercase text-amber-200 tracking-wider">Langkah 2 dari 2 · ${PL.fmtDate(batchDate)}</div>
+              <h1 class="text-lg font-extrabold text-white">Isi Nominal Setoran</h1>
+            </div>
+            <button onclick="goBatchStep1()" class="px-3 py-1.5 rounded-xl bg-white/15 text-white text-xs font-bold">← Ubah Nama</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-white/15 rounded-2xl px-2 py-2">
+              <div class="text-[9px] text-emerald-100 font-semibold">💵 Tunai</div>
+              <div id="bt-sum-tunai" class="text-[11px] font-extrabold text-white">${PL.fmtRp(totals.tunai)}</div>
+            </div>
+            <div class="bg-white/15 rounded-2xl px-2 py-2">
+              <div class="text-[9px] text-emerald-100 font-semibold">🏦 Transfer</div>
+              <div id="bt-sum-tf" class="text-[11px] font-extrabold text-white">${PL.fmtRp(totals.tf)}</div>
+            </div>
+            <div class="bg-amber-400/95 rounded-2xl px-2 py-2">
+              <div class="text-[9px] text-[#06372C] font-bold">TOTAL</div>
+              <div id="bt-sum-total" class="text-[11px] font-extrabold text-[#06372C]">${PL.fmtRp(totals.total)}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 py-4 space-y-2.5 safe-pb">
+          ${selectedList.map(m => {
+            const idStr = String(m.id);
+            const r = batchRows[idStr] || { hari: 1, ket: 'Setor Tunai' };
+            const amt = (Number(m.setoran) || 0) * (Number(r.hari) || 0);
+            return `<div class="bg-white rounded-2xl p-3.5 shadow-card border border-slate-100">
+              <div class="flex items-start justify-between gap-2 mb-2.5">
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-[#06372C] truncate">#${PL.esc(m.id)} ${PL.esc(m.nama)}</div>
+                  <div class="text-[10px] text-slate-500">${PL.esc(m.paket)} · ${PL.fmtRp(m.setoran)}/hari</div>
+                </div>
+                <div id="bt-amt-${PL.esc(idStr)}" class="font-extrabold text-sm text-emerald-700 shrink-0">${PL.fmtRp(amt)}</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="w-28 shrink-0">
+                  <label class="text-[9px] font-bold text-slate-400 block mb-0.5">Berapa Hari</label>
+                  <input type="number" min="0" inputmode="numeric" value="${r.hari}"
+                    oninput="updateBatchRow('${PL.esc(idStr)}', 'hari', this.value)"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-bold text-center focus:outline-none focus:border-emerald-600" />
+                </div>
+                <div class="flex-1">
+                  <label class="text-[9px] font-bold text-slate-400 block mb-0.5">Metode Bayar</label>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" id="bt-tunai-${PL.esc(idStr)}"
+                      onclick="updateBatchRow('${PL.esc(idStr)}', 'ket', 'Setor Tunai')"
+                      class="py-2 rounded-xl text-[11px] font-bold border ${r.ket==='Setor Tunai' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200'}">Tunai</button>
+                    <button type="button" id="bt-tf-${PL.esc(idStr)}"
+                      onclick="updateBatchRow('${PL.esc(idStr)}', 'ket', 'Transfer')"
+                      class="py-2 rounded-xl text-[11px] font-bold border ${r.ket==='Transfer' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 border-slate-200'}">Transfer</button>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+
+          <button onclick="submitBatch('${aid}')" class="w-full py-3.5 rounded-2xl gold-banner text-white font-extrabold text-sm shadow-soft mt-2">
+            Simpan Semua Setoran
+          </button>
+        </div>`;
+    }
+
+    function renderHistory(aid) {
+      const all = PL.getState().transactions.filter(t => t.agen === aid).sort((a,b) => (b.tgl||'').localeCompare(a.tgl||''));
+      const groups = new Map();
+      all.forEach(t => {
+        const key = (t.tgl || 'Tanpa Tanggal').slice(0, 10);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(t);
+      });
+      const dateKeys = Array.from(groups.keys()).sort((a, b) => b.localeCompare(a));
+
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <h1 class="text-lg font-extrabold text-white">Riwayat Setoran</h1>
+          <p class="text-xs text-emerald-100">${all.length} transaksi · dikelompokkan dalam ${dateKeys.length} tanggal</p>
+        </div>
+        <div class="px-4 py-4 space-y-4 safe-pb">
+          ${dateKeys.slice(0, 30).map(tgl => {
+            const rows = groups.get(tgl);
+            const tunai = rows.filter(r => /tunai/i.test(r.ket || '')).reduce((sum, r) => sum + (Number(r.jumlah) || 0), 0);
+            const tf = rows.filter(r => !/tunai/i.test(r.ket || '')).reduce((sum, r) => sum + (Number(r.jumlah) || 0), 0);
+            const total = tunai + tf;
+            return `<div class="bg-white rounded-3xl shadow-card overflow-hidden border border-slate-100">
+              <div class="px-4 py-2.5 bg-emerald-50/90 border-b border-emerald-100 flex items-center justify-between">
+                <span class="font-extrabold text-xs text-[#06372C]">📅 ${PL.fmtDate(tgl)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-emerald-700">${rows.length} setoran</span>
+              </div>
+              <div class="divide-y divide-slate-100 px-4">
+                ${rows.map(t => {
+                  const m = PL.getMember(t.member);
+                  return `<div class="py-2.5 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-bold text-xs text-[#06372C] truncate">${PL.esc(m ? m.nama : 'Member #' + t.member)}</div>
+                      <div class="text-[10px] text-slate-500 mt-0.5">${t.hari} hr · ${PL.esc(t.ket)} ${t.status==='pending' ? '· <b class="text-amber-600">PENDING</b>' : ''}</div>
+                    </div>
+                    <div class="font-extrabold text-xs text-emerald-700 shrink-0">${PL.fmtRp(t.jumlah)}</div>
+                  </div>`;
+                }).join('')}
+              </div>
+              <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 space-y-2">
+                <div class="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                  <div class="bg-white rounded-xl py-1.5 px-1 border border-slate-100">
+                    <div class="text-slate-400 font-semibold">Setor Tunai</div>
+                    <div class="font-extrabold text-emerald-700 mt-0.5">${PL.fmtRp(tunai)}</div>
+                  </div>
+                  <div class="bg-white rounded-xl py-1.5 px-1 border border-slate-100">
+                    <div class="text-slate-400 font-semibold">Transfer</div>
+                    <div class="font-extrabold text-sky-700 mt-0.5">${PL.fmtRp(tf)}</div>
+                  </div>
+                  <div class="bg-amber-400/90 rounded-xl py-1.5 px-1">
+                    <div class="text-[#06372C] font-bold">Total</div>
+                    <div class="font-extrabold text-[#06372C] mt-0.5">${PL.fmtRp(total)}</div>
+                  </div>
+                </div>
+                <button type="button" onclick="saveDailyJpg('${PL.esc(aid)}', '${PL.esc(tgl)}')"
+                  class="w-full py-2.5 rounded-2xl emerald-header text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-card">
+                  <i data-lucide="image-down" class="w-4 h-4"></i> Save JPG Rekap ${PL.fmtDate(tgl)}
+                </button>
+              </div>
+            </div>`;
+          }).join('')}
+          ${dateKeys.length === 0 ? '<div class="text-center text-sm text-slate-400 py-12">Belum ada riwayat setoran.</div>' : ''}
+        </div>`;
+    }
+
+    function renderBottomNav() {
+      const items = [
+        ['home', 'Beranda', 'home'],
+        ['members', 'Member', 'users'],
+        ['batch', 'Massal', 'list-checks'],
+        ['history', 'Riwayat', 'clock']
+      ];
+      return `<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white/95 backdrop-blur border-t border-slate-100 bottom-nav-shadow px-2 py-2 flex items-center justify-around z-40">
+        ${items.map(([id, lbl, icon]) => `<button onclick="switchTab('${id}')" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ${tab===id ? 'text-[#06372C] bg-emerald-50' : 'text-slate-400'}">
+          <i data-lucide="${icon}" class="w-5 h-5"></i>
+          <span class="text-[10px] font-bold">${lbl}</span>
+        </button>`).join('')}
+      </nav>`;
+    }
+
+    function render() {
+      const aid = activeAgentId();
+      if (!aid || !PL.getState().agents.find(x => x.id === aid)) { renderLogin(); return; }
+      let body = '';
+      if (tab === 'home') body = renderHome(aid);
+      else if (tab === 'members') body = renderMembers(aid);
+      else if (tab === 'batch') body = renderBatch(aid);
+      else if (tab === 'history') body = renderHistory(aid);
+
+      document.getElementById('app').innerHTML = body + renderBottomNav();
+      lucide.createIcons();
+      const ms = document.getElementById('ag-mem-search');
+      if (ms) ms.addEventListener('input', (e) => { memSearch = e.target.value; updateAgentMembersListOnly(aid); });
+      const bd = document.getElementById('bt-date');
+      if (bd) bd.addEventListener('change', (e) => { batchDate = e.target.value; });
+    }
+
+    window.agentLogout = () => { setActiveAgent(''); batchSelected.clear(); batchRows = {}; batchStep = 1; tab = 'home'; tabHistory = ['home']; render(); };
+    window.switchTab = (t) => {
+      if (t !== tab) {
+        tab = t;
+        tabHistory.push(t);
+        if (tabHistory.length > 20) tabHistory.shift();
+        pushNavState('tab');
+      }
+      render(); window.scrollTo(0, 0);
+    };
+
+    window.toggleBatch = (id) => {
+      const k = String(id);
+      if (batchSelected.has(k)) {
+        batchSelected.delete(k);
+      } else {
+        batchSelected.add(k);
+        if (!batchRows[k]) batchRows[k] = { hari: 1, ket: 'Setor Tunai' };
+      }
+      render();
+    };
+    window.batchSelectAll = (aid) => {
+      PL.agentStats(aid).members.forEach(m => {
+        const k = String(m.id);
+        batchSelected.add(k);
+        if (!batchRows[k]) batchRows[k] = { hari: 1, ket: 'Setor Tunai' };
+      });
+      render();
+    };
+    window.batchClear = () => { batchSelected.clear(); batchRows = {}; render(); };
+    window.goBatchStep1 = () => { batchStep = 1; render(); window.scrollTo(0, 0); };
+    window.goBatchStep2 = () => {
+      if (batchSelected.size === 0) { PL.showToast('Pilih minimal 1 member dulu.'); return; }
+      const d = document.getElementById('bt-date');
+      if (d && d.value) batchDate = d.value;
+      batchStep = 2; pushNavState('batch2'); render(); window.scrollTo(0, 0);
+    };
+    window.updateBatchRow = (id, field, val) => {
+      const k = String(id);
+      if (!batchRows[k]) batchRows[k] = { hari: 1, ket: 'Setor Tunai' };
+      if (field === 'hari') {
+        batchRows[k].hari = Math.max(0, parseInt(val, 10) || 0);
+      } else {
+        batchRows[k].ket = val;
+        const bt = document.getElementById('bt-tunai-' + k);
+        const bf = document.getElementById('bt-tf-' + k);
+        if (bt) bt.className = 'py-2 rounded-xl text-[11px] font-bold border ' + (val === 'Setor Tunai' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-200');
+        if (bf) bf.className = 'py-2 rounded-xl text-[11px] font-bold border ' + (val === 'Transfer' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-slate-600 border-slate-200');
+      }
+      const m = PL.getMember(k);
+      const amtEl = document.getElementById('bt-amt-' + k);
+      if (m && amtEl) amtEl.textContent = PL.fmtRp((Number(m.setoran) || 0) * (Number(batchRows[k].hari) || 0));
+      const t = computeBatchTotals();
+      const sT = document.getElementById('bt-sum-tunai');
+      const sF = document.getElementById('bt-sum-tf');
+      const sTot = document.getElementById('bt-sum-total');
+      if (sT) sT.textContent = PL.fmtRp(t.tunai);
+      if (sF) sF.textContent = PL.fmtRp(t.tf);
+      if (sTot) sTot.textContent = PL.fmtRp(t.total);
+    };
+
+    window.submitBatch = (aid) => {
+      const s = PL.getState();
+      let count = 0;
+      batchSelected.forEach(mid => {
+        const m = PL.getMember(mid);
+        if (!m) return;
+        const r = batchRows[mid] || { hari: 1, ket: 'Setor Tunai' };
+        const hari = Number(r.hari) || 0;
+        if (hari <= 0) return;
+        s.transactions.push({
+          id: PL.genId('BT'),
+          tgl: batchDate || PL.todayIso(),
+          agen: aid, member: m.id, paket: m.paket,
+          setoran: m.setoran, hari, jumlah: m.setoran * hari,
+          ket: r.ket || 'Setor Tunai', status: 'pending'
+        });
+        count++;
+      });
+      if (count === 0) { PL.showToast('Isi jumlah hari minimal untuk 1 member.'); return; }
+      batchSelected.clear(); batchRows = {}; batchStep = 1;
+      PL.save();
+      tab = 'history';
+      render();
+      PL.showNotif('Menunggu Persetujuan Admin', `${count} setoran massal dikirim ke Admin untuk diverifikasi.`, 'amber');
+    };
+
+    window.openEditProfile = (aid) => {
+      const ag = PL.getState().agents.find(x => x.id === aid);
+      if (!ag) return;
+      let tempFoto = ag.foto || '';
+      openModal(`
+        <h3 class="font-extrabold text-base text-[#06372C] mb-3">Edit Profil Agen</h3>
+        <form id="pf-form" class="space-y-3">
+          <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100">
+            <img id="pf-foto-prev" src="${tempFoto || '../shared/icons/agen-192.png'}" class="w-16 h-16 rounded-full object-cover shadow-card shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-bold text-[#06372C]">Foto Agen (${PL.esc(ag.id)})</div>
+              <div class="flex gap-2 mt-1.5">
+                <label class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">
+                  Pilih Foto
+                  <input id="pf-foto-in" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button type="button" id="pf-foto-del" class="px-2.5 py-1.5 rounded-xl bg-slate-200 text-slate-600 text-[11px] font-bold">Hapus</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-500">Nama Agen</label>
+            <input id="pf-nama" value="${PL.esc(ag.nama)}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-500">No. WhatsApp</label>
+            <input id="pf-wa" value="${PL.esc(ag.wa || '')}" placeholder="628..." class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-500">PIN Login</label>
+            <input id="pf-pin" value="${PL.esc(ag.pin || '1234')}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold">Batal</button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl emerald-header text-white text-xs font-bold">Simpan Profil</button>
+          </div>
+        </form>`);
+      document.getElementById('pf-foto-in').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        compressImageFile(file, 180, (dataUrl) => {
+          tempFoto = dataUrl;
+          document.getElementById('pf-foto-prev').src = dataUrl;
+        });
+      });
+      document.getElementById('pf-foto-del').addEventListener('click', () => {
+        tempFoto = '';
+        document.getElementById('pf-foto-prev').src = '../shared/icons/agen-192.png';
+      });
+      document.getElementById('pf-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        ag.nama = document.getElementById('pf-nama').value.trim();
+        ag.wa = document.getElementById('pf-wa').value.trim();
+        ag.pin = document.getElementById('pf-pin').value.trim() || '1234';
+        ag.foto = tempFoto;
+        PL.save(); closeModal(); PL.showToast('Profil agen diperbarui!');
+      });
+    };
+
+    window.copySummary = (text) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => PL.showToast('Rekap WA disalin!'));
+      } else { PL.showToast('Salin tidak didukung browser.'); }
+    };
+
+    window.openQuickTx = (mid) => {
+      const m = PL.getMember(mid);
+      if (!m) return;
+      openModal(`
+        <h3 class="font-extrabold text-base text-[#06372C] mb-1">Input Setoran</h3>
+        <p class="text-xs text-slate-500 mb-3">${PL.esc(m.nama)} · ${PL.esc(m.paket)} (${PL.fmtRp(m.setoran)}/hr)</p>
+        <form id="qtx-form" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <input id="q-tgl" type="date" value="${PL.todayIso()}" class="px-3 py-2.5 rounded-2xl border border-slate-200 text-xs" required />
+            <input id="q-hari" type="number" min="1" value="1" class="px-3 py-2.5 rounded-2xl border border-slate-200 text-xs" required />
+          </div>
+          <select id="q-ket" class="w-full px-3 py-2.5 rounded-2xl border border-slate-200 text-xs">
+            <option value="Setor Tunai">Setor Tunai</option>
+            <option value="Transfer">Transfer</option>
+          </select>
+          <div id="q-tot" class="p-3 rounded-2xl bg-emerald-50 text-emerald-800 text-xs font-extrabold text-center"></div>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold">Batal</button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl gold-fab text-white text-xs font-bold">Simpan Setoran</button>
+          </div>
+        </form>`);
+      const upd = () => {
+        const h = parseInt(document.getElementById('q-hari').value, 10) || 0;
+        document.getElementById('q-tot').textContent = 'Total: ' + PL.fmtRp(m.setoran * h);
+      };
+      document.getElementById('q-hari').addEventListener('input', upd);
+      upd();
+      document.getElementById('qtx-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const hari = parseInt(document.getElementById('q-hari').value, 10) || 1;
+        PL.getState().transactions.push({
+          id: PL.genId('TX'),
+          tgl: document.getElementById('q-tgl').value,
+          agen: m.agen, member: m.id, paket: m.paket,
+          setoran: m.setoran, hari, jumlah: m.setoran * hari,
+          ket: document.getElementById('q-ket').value,
+          status: 'pending'
+        });
+        PL.save(); closeModal(); PL.showNotif('Menunggu Persetujuan Admin', 'Setoran dikirim ke Admin untuk diverifikasi.', 'amber');
+      });
+    };
+
+    window.saveDailyJpg = (aid, tgl) => {
+      const s = PL.getState();
+      const ag = s.agents.find(x => x.id === aid) || { id: aid, nama: aid };
+      const rows = s.transactions.filter(t => t.agen === aid && (t.tgl || '').slice(0, 10) === tgl);
+      if (!rows.length) { PL.showToast('Tidak ada data pada tanggal ini.'); return; }
+      const tunai = rows.filter(r => /tunai/i.test(r.ket || '')).reduce((sum, r) => sum + (Number(r.jumlah) || 0), 0);
+      const tf = rows.filter(r => !/tunai/i.test(r.ket || '')).reduce((sum, r) => sum + (Number(r.jumlah) || 0), 0);
+      const total = tunai + tf;
+
+      const W = 720;
+      const rowH = 54;
+      const H = 190 + rows.length * rowH + 170;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#F3F6F4';
+      ctx.fillRect(0, 0, W, H);
+
+      const grad = ctx.createLinearGradient(0, 0, W, 150);
+      grad.addColorStop(0, '#06372C');
+      grad.addColorStop(1, '#0D614D');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 150);
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 18px Inter, Arial, sans-serif';
+      ctx.fillText('REKAP SETORAN PAKET LEBARAN', 36, 48);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 30px Inter, Arial, sans-serif';
+      ctx.fillText('Agen: ' + ag.nama + ' (' + ag.id + ')', 36, 90);
+      ctx.fillStyle = '#D1FAE5';
+      ctx.font = '600 18px Inter, Arial, sans-serif';
+      ctx.fillText('Tanggal: ' + PL.fmtDate(tgl) + '  •  ' + rows.length + ' Setoran', 36, 124);
+
+      const cardY = 170;
+      const cardH = rows.length * rowH + 20;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(28, cardY, W - 56, cardH);
+
+      rows.forEach((t, idx) => {
+        const y = cardY + 34 + idx * rowH;
+        const m = PL.getMember(t.member);
+        const nama = m ? m.nama : ('Member #' + t.member);
+        if (idx > 0) {
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(48, y - 30);
+          ctx.lineTo(W - 48, y - 30);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#06372C';
+        ctx.font = 'bold 19px Inter, Arial, sans-serif';
+        ctx.fillText(nama.length > 28 ? nama.slice(0, 27) + '...' : nama, 48, y - 4);
+        ctx.fillStyle = '#64748B';
+        ctx.font = '500 15px Inter, Arial, sans-serif';
+        ctx.fillText(t.hari + ' hr • ' + (t.ket || '-'), 48, y + 16);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#047857';
+        ctx.font = 'bold 20px Inter, Arial, sans-serif';
+        ctx.fillText(PL.fmtRp(t.jumlah), W - 48, y + 4);
+        ctx.textAlign = 'left';
+      });
+
+      const sumY = cardY + cardH + 22;
+      const boxW = (W - 56 - 24) / 3;
+      const boxes = [
+        { lbl: 'Setor Tunai', val: PL.fmtRp(tunai), bg: '#FFFFFF', fg: '#047857', lf: '#64748B' },
+        { lbl: 'Transfer', val: PL.fmtRp(tf), bg: '#FFFFFF', fg: '#0369A1', lf: '#64748B' },
+        { lbl: 'TOTAL', val: PL.fmtRp(total), bg: '#FBBF24', fg: '#06372C', lf: '#06372C' }
+      ];
+      boxes.forEach((b, i) => {
+        const bx = 28 + i * (boxW + 12);
+        ctx.fillStyle = b.bg;
+        ctx.fillRect(bx, sumY, boxW, 78);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = b.lf;
+        ctx.font = 'bold 15px Inter, Arial, sans-serif';
+        ctx.fillText(b.lbl, bx + boxW / 2, sumY + 28);
+        ctx.fillStyle = b.fg;
+        ctx.font = 'bold 21px Inter, Arial, sans-serif';
+        ctx.fillText(b.val, bx + boxW / 2, sumY + 58);
+      });
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '500 13px Inter, Arial, sans-serif';
+      ctx.fillText('Paket Lebaran • Dicetak pada ' + PL.fmtDate(PL.todayIso()), W / 2, sumY + 112);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const fname = `Rekap_${ag.id}_${tgl}.jpg`;
+
+      let savedNative = false;
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+        try { savedNative = !!window.AndroidBridge.saveBase64File(fname, dataUrl, 'image/jpeg'); } catch (e) {}
+      }
+      if (!savedNative) {
+        try {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => document.body.removeChild(a), 150);
+        } catch (e) {}
+      }
+
+      openModal(`
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-extrabold text-sm text-[#06372C]">Rekap JPG · ${PL.fmtDate(tgl)}</h3>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <img src="${dataUrl}" class="w-full rounded-2xl border border-slate-200 mb-3" alt="Rekap JPG" />
+          <p class="text-[10px] text-slate-500 text-center mb-2.5">Jika belum terunduh otomatis, tekan &amp; tahan gambar di atas lalu pilih <b>Simpan Gambar</b>.</p>
+          <div class="flex gap-2">
+            <a href="${dataUrl}" download="${fname}" class="flex-1 py-3 rounded-2xl emerald-header text-white text-xs font-bold text-center">Unduh JPG</a>
+            <button onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold">Tutup</button>
+          </div>
+        </div>
+      `);
+    };
+
+    PL.onCloudEvent(({ added, verifiedNow }) => {
+      const aid = activeAgentId();
+      if (!aid) return;
+      const myPend = added.filter(t => t.agen === aid && t.status === 'pending');
+      const myVer = verifiedNow.filter(t => t.agen === aid);
+      if (myPend.length > 0) {
+        const tot = myPend.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+        PL.showNotif('Konfirmasi Transfer Member', `${myPend.length} setoran baru (${PL.fmtRp(tot)}) menunggu verifikasi Admin.`, 'amber', () => switchTab('history'));
+      } else if (myVer.length > 0) {
+        const tot = myVer.reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+        PL.showNotif('Setoran Diverifikasi Admin ✅', `${myVer.length} setoran (${PL.fmtRp(tot)}) sudah terverifikasi.`, 'emerald', () => switchTab('history'));
+      }
+    });
+
+    PL.subscribe(() => { if (activeAgentId() && tab !== 'batch') render(); });
+    try { history.replaceState({ plView: 'tab', tab: 'home', batchStep: 1 }, ''); } catch (e) {}
+    render();
+  })();
+  </script>
+</body>
+</html>
