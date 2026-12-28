@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Paket Lebaran — Portal Aplikasi</title>
+  <link rel="icon" type="image/png" href="shared/icons/admin-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="shared/theme.css" />
+</head>
+<body class="min-h-screen hero-gradient flex flex-col items-center justify-center px-4 py-8">
+  <div class="w-full max-w-md fade-in">
+    <!-- Hero Brand -->
+    <div class="text-center mb-7 relative">
+      <img src="shared/icons/member-192.png" alt="Paket Lebaran" class="w-16 h-16 mx-auto rounded-full shadow-soft mb-4 ring-4 ring-white/25" />
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur text-amber-200 text-[11px] font-bold tracking-wider uppercase mb-2">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Sistem Tabungan Terintegrasi
+      </div>
+      <h1 class="text-3xl font-extrabold text-white tracking-tight">Paket Lebaran</h1>
+      <p class="text-emerald-100/90 text-sm mt-1">3 aplikasi saling terhubung untuk Admin, Agen &amp; Member</p>
+    </div>
+
+    <!-- Live Summary Pill -->
+    <div id="portal-stats" class="grid grid-cols-3 gap-2.5 mb-5"></div>
+
+    <!-- App Role Cards -->
+    <div class="space-y-3">
+      <a href="admin/index.html" class="block bg-white rounded-3xl p-4 shadow-soft hover:scale-[1.01] transition active:scale-[0.99]">
+        <div class="flex items-center gap-3.5">
+          <img src="shared/icons/admin-192.png" alt="Ikon Admin" class="w-12 h-12 rounded-full shrink-0 shadow-card" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="font-bold text-[#06372C] text-base">Aplikasi Admin</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">PUSAT</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Kas bersih, kelola agen &amp; member, verifikasi setoran, laporan &amp; backup</p>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
+        </div>
+      </a>
+
+      <a href="agen/index.html" class="block bg-white rounded-3xl p-4 shadow-soft hover:scale-[1.01] transition active:scale-[0.99]">
+        <div class="flex items-center gap-3.5">
+          <img src="shared/icons/agen-192.png" alt="Ikon Agen" class="w-12 h-12 rounded-full shrink-0 shadow-card" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="font-bold text-[#06372C] text-base">Aplikasi Agen</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">KOLEKTOR</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Input setoran cepat, setoran massal, rekap binaan &amp; pengingat WhatsApp</p>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
+        </div>
+      </a>
+
+      <a href="member/index.html" class="block bg-white rounded-3xl p-4 shadow-soft hover:scale-[1.01] transition active:scale-[0.99]">
+        <div class="flex items-center gap-3.5">
+          <img src="shared/icons/member-192.png" alt="Ikon Member" class="w-12 h-12 rounded-full shrink-0 shadow-card" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 class="font-bold text-[#06372C] text-base">Aplikasi Member</h2>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">TABUNGAN</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Cek progres 315 hari, mutasi setoran, konfirmasi transfer &amp; katalog paket</p>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
+        </div>
+      </a>
+    </div>
+
+    <div class="mt-6 text-center text-[11px] text-slate-600">
+      PIN default Admin &amp; Agen: <span class="font-bold text-[#06372C]">1234</span> · Data otomatis sinkron antar 3 aplikasi
+    </div>
+  </div>
+
+  <script src="shared/seed.js"></script>
+  <script src="shared/db.js"></script>
+  <script>
+    function renderStats() {
+      const g = PL.globalStats();
+      document.getElementById('portal-stats').innerHTML = `
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-2.5 text-center shadow-card">
+          <div class="text-[10px] font-semibold text-slate-500">Agen</div>
+          <div class="text-lg font-extrabold text-[#06372C]">${g.agentCount}</div>
+        </div>
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-2.5 text-center shadow-card">
+          <div class="text-[10px] font-semibold text-slate-500">Member</div>
+          <div class="text-lg font-extrabold text-[#06372C]">${g.memberCount}</div>
+        </div>
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-2.5 text-center shadow-card">
+          <div class="text-[10px] font-semibold text-slate-500">Transaksi</div>
+          <div class="text-lg font-extrabold text-amber-600">${g.txCount}</div>
+        </div>`;
+    }
+    renderStats();
+    PL.subscribe(renderStats);
+    lucide.createIcons();
+  </script>
+</body>
+</html>
