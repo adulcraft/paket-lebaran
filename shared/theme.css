@@ -104,3 +104,59 @@ body {
   .no-print { display: none !important; }
   body { background: #fff !important; }
 }
+
+
+/* === RAMADAN ORNAMENT THEME (LOGIN SCREENS) === */
+.ramadan-hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20120%20120%22%20fill=%22none%22%3E%20%3Cdefs%3E%20%3CradialGradient%20id=%22mg%22%20cx=%2250%25%22%20cy=%2250%25%22%20r=%2250%25%22%3E%20%3Cstop%20offset=%220%25%22%20stop-color=%22#FDE68A%22%20stop-opacity=%220.38%22/%3E%20%3Cstop%20offset=%22100%25%22%20stop-color=%22#FDE68A%22%20stop-opacity=%220%22/%3E%20%3C/radialGradient%3E%20%3ClinearGradient%20id=%22mbody%22%20x1=%220%22%20y1=%220%22%20x2=%221%22%20y2=%221%22%3E%20%3Cstop%20offset=%220%25%22%20stop-color=%22#FEF3C7%22/%3E%20%3Cstop%20offset=%2255%25%22%20stop-color=%22#F5C451%22/%3E%20%3Cstop%20offset=%22100%25%22%20stop-color=%22#B4760D%22/%3E%20%3C/linearGradient%3E%20%3C/defs%3E%20%3Ccircle%20cx=%2258%22%20cy=%2258%22%20r=%2252%22%20fill=%22url(#mg)%22/%3E%20%3Cpath%20d=%22M74%2026%20A34%2034%200%201%200%2092%2078%20A28%2028%200%201%201%2074%2026%20Z%22%20fill=%22url(#mbody)%22/%3E%20%3Cpath%20d=%22M84%2042%20l2%204.5%204.8%200.5%20-3.6%203.1%201.1%204.8%20-4.3%20-2.5%20-4.3%202.5%201.1%20-4.8%20-3.6%20-3.1%204.8%20-0.5z%22%20fill=%22#FEF3C7%22%20opacity=%220.9%22/%3E%20%3C/svg%3E") no-repeat left 18px top 22px / 96px 96px,
+    url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20220%20260%22%20fill=%22none%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id=%22gold%22%20x1=%220%22%20y1=%220%22%20x2=%221%22%20y2=%221%22%3E%20%3Cstop%20offset=%220%25%22%20stop-color=%22#FCE588%22/%3E%20%3Cstop%20offset=%2250%25%22%20stop-color=%22#D99B26%22/%3E%20%3Cstop%20offset=%22100%25%22%20stop-color=%22#9A670B%22/%3E%20%3C/linearGradient%3E%20%3CradialGradient%20id=%22emGlow%22%20cx=%2250%25%22%20cy=%2250%25%22%20r=%2255%25%22%3E%20%3Cstop%20offset=%220%25%22%20stop-color=%22#34D399%22%20stop-opacity=%220.95%22/%3E%20%3Cstop%20offset=%2255%25%22%20stop-color=%22#059669%22%20stop-opacity=%220.85%22/%3E%20%3Cstop%20offset=%22100%25%22%20stop-color=%22#064E3B%22%20stop-opacity=%220.95%22/%3E%20%3C/radialGradient%3E%20%3CradialGradient%20id=%22halo%22%20cx=%2250%25%22%20cy=%2250%25%22%20r=%2250%25%22%3E%20%3Cstop%20offset=%220%25%22%20stop-color=%22#FCD34D%22%20stop-opacity=%220.35%22/%3E%20%3Cstop%20offset=%22100%25%22%20stop-color=%22#FCD34D%22%20stop-opacity=%220%22/%3E%20%3C/radialGradient%3E%20%3C/defs%3E%20%3C!--%20Hanging%20stars%20--%3E%20%3Cline%20x1=%2236%22%20y1=%220%22%20x2=%2236%22%20y2=%2286%22%20stroke=%22#F6C453%22%20stroke-width=%221.3%22%20stroke-dasharray=%223%203%22/%3E%20%3Cpath%20d=%22M36%2086%20l4%209%2010%201%20-7.5%206.5%202.2%209.5%20-8.7%20-5%20-8.7%205%202.2%20-9.5%20-7.5%20-6.5%2010%20-1z%22%20fill=%22url(#gold)%22/%3E%20%3Cline%20x1=%2294%22%20y1=%220%22%20x2=%2294%22%20y2=%2254%22%20stroke=%22#F6C453%22%20stroke-width=%221.2%22%20stroke-dasharray=%222.5%203%22/%3E%20%3Cpath%20d=%22M94%2054%20l2.8%206.3%206.8%200.7%20-5.1%204.4%201.5%206.6%20-6%20-3.5%20-6%203.5%201.5%20-6.6%20-5.1%20-4.4%206.8%20-0.7z%22%20fill=%22#FCE588%22/%3E%20%3Cline%20x1=%22196%22%20y1=%220%22%20x2=%22196%22%20y2=%2268%22%20stroke=%22#F6C453%22%20stroke-width=%221.2%22%20stroke-dasharray=%222.5%203%22/%3E%20%3Cpath%20d=%22M196%2068%20l2.5%205.6%206%200.6%20-4.5%203.9%201.3%205.9%20-5.3%20-3.1%20-5.3%203.1%201.3%20-5.9%20-4.5%20-3.9%206%20-0.6z%22%20fill=%22#F6C453%22/%3E%20%3C!--%20Smaller%20back%20lantern%20(left-ish)%20--%3E%20%3Cline%20x1=%2268%22%20y1=%220%22%20x2=%2268%22%20y2=%2296%22%20stroke=%22#F59E0B%22%20stroke-width=%221.8%22/%3E%20%3Ccircle%20cx=%2268%22%20cy=%22148%22%20r=%2236%22%20fill=%22url(#halo)%22/%3E%20%3Ccircle%20cx=%2268%22%20cy=%2299%22%20r=%223.5%22%20stroke=%22#FCD34D%22%20stroke-width=%221.6%22%20fill=%22none%22/%3E%20%3Cpath%20d=%22M52%20124%20Q68%20102%2084%20124%20Z%22%20fill=%22url(#gold)%22/%3E%20%3Crect%20x=%2249%22%20y=%22124%22%20width=%2238%22%20height=%224.5%22%20rx=%222%22%20fill=%22url(#gold)%22/%3E%20%3Crect%20x=%2252%22%20y=%22128.5%22%20width=%2232%22%20height=%2236%22%20fill=%22url(#emGlow)%22%20stroke=%22#F5C451%22%20stroke-width=%221.8%22/%3E%20%3Cpath%20d=%22M56%20164.5%20V142%20Q68%20131%2080%20142%20V164.5%22%20stroke=%22#FCD34D%22%20stroke-width=%221.4%22%20fill=%22none%22/%3E%20%3Crect%20x=%2249%22%20y=%22164.5%22%20width=%2238%22%20height=%224.5%22%20rx=%222%22%20fill=%22url(#gold)%22/%3E%20%3Cpath%20d=%22M52%20169%20Q68%20188%2084%20169%20Z%22%20fill=%22url(#gold)%22/%3E%20%3Ccircle%20cx=%2268%22%20cy=%22182.5%22%20r=%222.8%22%20fill=%22#FCE588%22/%3E%20%3C!--%20Larger%20front%20lantern%20(right-ish)%20--%3E%20%3Cline%20x1=%22146%22%20y1=%220%22%20x2=%22146%22%20y2=%22118%22%20stroke=%22#F59E0B%22%20stroke-width=%222.2%22/%3E%20%3Ccircle%20cx=%22146%22%20cy=%22184%22%20r=%2250%22%20fill=%22url(#halo)%22/%3E%20%3Ccircle%20cx=%22146%22%20cy=%22122%22%20r=%224.5%22%20stroke=%22#FCD34D%22%20stroke-width=%221.8%22%20fill=%22none%22/%3E%20%3Cpath%20d=%22M123%20154%20Q146%20124%20169%20154%20Z%22%20fill=%22url(#gold)%22/%3E%20%3Crect%20x=%22119%22%20y=%22154%22%20width=%2254%22%20height=%226%22%20rx=%222.5%22%20fill=%22url(#gold)%22/%3E%20%3Crect%20x=%22123%22%20y=%22160%22%20width=%2246%22%20height=%2248%22%20fill=%22url(#emGlow)%22%20stroke=%22#F5C451%22%20stroke-width=%222.2%22/%3E%20%3Cpath%20d=%22M129%20208%20V178%20Q146%20164%20163%20178%20V208%22%20stroke=%22#FCD34D%22%20stroke-width=%221.7%22%20fill=%22none%22/%3E%20%3Cline%20x1=%22146%22%20y1=%22160%22%20x2=%22146%22%20y2=%22208%22%20stroke=%22#FCD34D%22%20stroke-width=%221.1%22%20opacity=%220.65%22/%3E%20%3Crect%20x=%22119%22%20y=%22208%22%20width=%2254%22%20height=%226%22%20rx=%222.5%22%20fill=%22url(#gold)%22/%3E%20%3Cpath%20d=%22M123%20214%20Q146%20239%20169%20214%20Z%22%20fill=%22url(#gold)%22/%3E%20%3Ccircle%20cx=%22146%22%20cy=%22231%22%20r=%223.6%22%20fill=%22#FCE588%22/%3E%20%3C/svg%3E") no-repeat right 6px top 0px / 172px 204px,
+    url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20420%20130%22%20fill=%22none%22%20preserveAspectRatio=%22xMidYMax%20slice%22%3E%20%3Cg%20stroke=%22#B4760D%22%20stroke-opacity=%220.22%22%20fill=%22#D99B26%22%20fill-opacity=%220.06%22%20stroke-width=%221.2%22%3E%20%3Cpath%20d=%22M120%20130%20V72%20Q120%2034%20210%2010%20Q300%2034%20300%2072%20V130%22/%3E%20%3Cpath%20d=%22M138%20130%20V76%20Q138%2045%20210%2024%20Q282%2045%20282%2076%20V130%22/%3E%20%3Cpath%20d=%22M10%20130%20V88%20Q10%2060%2066%2044%20Q122%2060%20122%2088%20V130%22/%3E%20%3Cpath%20d=%22M298%20130%20V88%20Q298%2060%20354%2044%20Q410%2060%20410%2088%20V130%22/%3E%20%3Ccircle%20cx=%22210%22%20cy=%2264%22%20r=%2224%22%20fill=%22none%22/%3E%20%3Cpath%20d=%22M210%2040%20L216%2058%20L234%2064%20L216%2070%20L210%2088%20L204%2070%20L186%2064%20L204%2058%20Z%22%20fill=%22none%22/%3E%20%3C/g%3E%20%3C/svg%3E") no-repeat center bottom / 100% 120px,
+    radial-gradient(110% 80% at 15% -10%, rgba(16, 185, 129, 0.35) 0%, rgba(6, 78, 59, 0) 60%),
+    radial-gradient(80% 70% at 90% 5%, rgba(245, 158, 11, 0.25) 0%, rgba(6, 78, 59, 0) 58%),
+    linear-gradient(180deg, #06372C 0%, #0A5240 42%, #2F6F5E 68%, #DFC397 86%, #F3E5C8 94%, #F3F6F4 100%);
+}
+.ramadan-hero > * {
+  position: relative;
+  z-index: 2;
+}
+.provider-credit {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #64748b;
+  font-weight: 500;
+}
+.provider-credit a {
+  color: #065F46;
+  font-weight: 700;
+  text-decoration: none;
+}
+.provider-credit a:hover {
+  text-decoration: underline;
+}
+
+.ramadan-greeting {
+  margin-top: 22px;
+  text-align: center;
+  padding: 0 12px;
+}
+.ramadan-greeting-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #06372C;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.ramadan-greeting-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #1B4D3E;
+  opacity: 0.88;
+}
