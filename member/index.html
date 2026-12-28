@@ -1,1 +1,844 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Paket Lebaran — Member</title>
+  <link rel="icon" type="image/png" href="../shared/icons/member-192.png" />
+  <link rel="apple-touch-icon" href="../shared/icons/member-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="../shared/theme.css" />
+</head>
+<body>
+  <div id="app" class="max-w-lg mx-auto min-h-screen relative"></div>
+  <div id="modal-root"></div>
 
+  <script src="../shared/seed.js"></script>
+  <script src="../shared/db.js"></script>
+  <script>
+  (function () {
+    const MEM_KEY = 'pl_active_member_id';
+    let tab = 'home';
+    let tabHistory = ['home'];
+    let modalOpen = false;
+
+    function activeMemberId() { return localStorage.getItem(MEM_KEY) || ''; }
+    function setActiveMember(id) { if (id) localStorage.setItem(MEM_KEY, id); else localStorage.removeItem(MEM_KEY); }
+
+    function pushNavState(kind) {
+      try { history.pushState({ plView: kind, tab }, ''); } catch (e) {}
+    }
+
+    function openModal(html, skipPush = false) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML = `<div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4" id="modal-bg">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto slide-up shadow-2xl">${html}</div>
+      </div>`;
+      root.querySelector('#modal-bg').addEventListener('click', (e) => {
+        if (e.target.id === 'modal-bg') closeModal();
+      });
+      modalOpen = true;
+      if (!skipPush) pushNavState('modal');
+      lucide.createIcons();
+    }
+
+    function closeModal(fromPop = false) {
+      if (!modalOpen && !document.getElementById('modal-root').innerHTML) return;
+      document.getElementById('modal-root').innerHTML = '';
+      modalOpen = false;
+      if (!fromPop && history.state && history.state.plView === 'modal') {
+        try { history.back(); } catch (e) {}
+      }
+    }
+    window.closeModal = () => closeModal(false);
+
+    window.addEventListener('popstate', () => {
+      if (modalOpen) {
+        closeModal(true);
+        return;
+      }
+      if (tabHistory.length > 1) {
+        tabHistory.pop();
+        tab = tabHistory[tabHistory.length - 1] || 'home';
+        render();
+        window.scrollTo(0, 0);
+      } else if (tab !== 'home') {
+        tab = 'home';
+        tabHistory = ['home'];
+        render();
+        window.scrollTo(0, 0);
+      }
+    });
+
+    function renderLogin() {
+      const s = PL.getState();
+      document.getElementById('app').innerHTML = `
+        <div class="min-h-screen hero-gradient flex flex-col justify-center px-5 py-8 fade-in">
+          <a href="../index.html" class="inline-flex items-center gap-1.5 text-emerald-100 text-xs font-semibold mb-6 w-fit">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Portal
+          </a>
+          <div class="bg-white rounded-3xl p-6 shadow-soft">
+            <div class="flex items-center gap-3 mb-5">
+              <img src="../shared/icons/member-192.png" alt="Member" class="w-12 h-12 rounded-full shadow-card" />
+              <div>
+                <h1 class="text-xl font-extrabold text-[#06372C]">Kartu Tabungan Member</h1>
+                <p class="text-xs text-slate-500">Cari nama / ID — sesi tetap tersambung sampai Anda Keluar</p>
+              </div>
+            </div>
+            <form id="m-login" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1">Cari Nama atau ID Member</label>
+                <div class="relative">
+                  <input id="m-search" type="text" autocomplete="off" placeholder="Ketik nama atau nomor ID (mis. 115)..."
+                    class="w-full px-3.5 py-3 rounded-2xl border border-slate-200 text-sm font-semibold text-[#06372C] focus:outline-none focus:border-emerald-600" />
+                  <input id="m-pick" type="hidden" value="" />
+                </div>
+                <div id="m-results" class="mt-2 space-y-1.5 max-h-56 overflow-y-auto">
+                  <div class="text-[11px] text-slate-400 text-center py-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                    Daftar member disembunyikan demi privasi.<br/>Ketik nama atau nomor ID Anda untuk mencari.
+                  </div>
+                </div>
+              </div>
+              <button id="m-submit-btn" type="submit" disabled class="w-full py-3.5 rounded-2xl emerald-header text-white font-bold text-sm shadow-card opacity-50 transition-opacity">
+                Buka Kartu Tabungan
+              </button>
+            </form>
+          </div>
+        </div>`;
+      lucide.createIcons();
+
+      const searchEl = document.getElementById('m-search');
+      const pickEl = document.getElementById('m-pick');
+      const resEl = document.getElementById('m-results');
+      const btnEl = document.getElementById('m-submit-btn');
+
+      const updateSubmitState = (hasVal) => {
+        btnEl.disabled = !hasVal;
+        btnEl.classList.toggle('opacity-50', !hasVal);
+      };
+
+      const renderMatches = (rawQ) => {
+        const q = rawQ.trim().toLowerCase().replace(/^#/, '');
+        if (!q || (isNaN(Number(q)) && q.length < 2)) {
+          resEl.innerHTML = `<div class="text-[11px] text-slate-400 text-center py-3 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            ${q ? 'Ketik minimal 2 huruf nama atau nomor ID.' : 'Daftar member disembunyikan demi privasi.<br/>Ketik nama atau nomor ID Anda untuk mencari.'}
+          </div>`;
+          return;
+        }
+        const matches = s.members.filter(m =>
+          String(m.id).toLowerCase() === q ||
+          String(m.id).toLowerCase().includes(q) ||
+          String(m.nama || '').toLowerCase().includes(q)
+        ).slice(0, 12);
+        if (!matches.length) {
+          resEl.innerHTML = `<div class="text-[11px] text-rose-500 text-center py-3 bg-rose-50 rounded-2xl">Member "${PL.esc(rawQ.trim())}" tidak ditemukan.</div>`;
+          return;
+        }
+        resEl.innerHTML = matches.map(m => {
+          const active = String(pickEl.value) === String(m.id);
+          return `<button type="button" data-mid="${PL.esc(m.id)}" data-label="#${PL.esc(m.id)} · ${PL.esc(m.nama)}"
+            class="w-full text-left px-3.5 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 transition ${active ? 'bg-emerald-50 border-emerald-600 text-[#06372C]' : 'bg-white border-slate-200 text-[#06372C] hover:bg-slate-50'}">
+            <span class="truncate"><span class="text-emerald-700">#${PL.esc(m.id)}</span> · ${PL.esc(m.nama)}</span>
+            <span class="text-[10px] font-semibold text-slate-500 shrink-0">${PL.esc(m.paket)}</span>
+          </button>`;
+        }).join('');
+        resEl.querySelectorAll('button[data-mid]').forEach(b => {
+          b.addEventListener('click', () => {
+            pickEl.value = b.getAttribute('data-mid');
+            searchEl.value = b.getAttribute('data-label');
+            updateSubmitState(true);
+            resEl.innerHTML = `<div class="text-[11px] text-emerald-800 font-bold text-center py-2.5 bg-emerald-50 rounded-2xl border border-emerald-200">
+              Dipilih: ${PL.esc(b.getAttribute('data-label'))}
+            </div>`;
+          });
+        });
+      };
+
+      searchEl.addEventListener('input', () => {
+        pickEl.value = '';
+        updateSubmitState(false);
+        renderMatches(searchEl.value);
+      });
+
+      document.getElementById('m-login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!pickEl.value) {
+          PL.showToast('Pilih nama Anda dari hasil pencarian dulu.');
+          searchEl.focus();
+          return;
+        }
+        PL.requestNotifPermission();
+        setActiveMember(pickEl.value);
+        tab = 'home';
+        tabHistory = ['home'];
+        try { history.replaceState({ plView: 'tab', tab: 'home' }, ''); } catch (err) {}
+        render();
+      });
+    }
+
+    function renderHome(mid) {
+      const st = PL.memberStats(mid);
+      const m = st.member;
+      const ag = PL.getState().agents.find(a => a.id === m.agen) || { nama: m.agen, wa: '' };
+      const waMsg = `Assalamualaikum ${ag.nama}, saya *${m.nama}* (ID #${m.id}, ${m.paket}) ingin menanyakan / konfirmasi setoran Paket Lebaran.`;
+      return `
+        <div class="hero-gradient px-4 pt-5 pb-14 relative overflow-hidden">
+          <div class="hero-arc w-64 h-64 absolute -top-24 -right-20"></div>
+          <div class="flex items-center justify-between mb-4 relative z-10">
+            <div class="flex items-center gap-2.5">
+              <img src="../shared/icons/member-192.png" alt="Member" class="w-10 h-10 rounded-full shadow-card ring-2 ring-white/30" />
+              <div>
+                <div class="text-[11px] font-semibold text-amber-200 uppercase">Kartu Tabungan · #${PL.esc(m.id)}</div>
+                <h1 class="text-lg font-extrabold text-white leading-tight">${PL.esc(m.nama)}</h1>
+              </div>
+            </div>
+            <button onclick="memLogout()" class="px-3 py-1.5 rounded-full bg-white/15 flex items-center gap-1.5 text-white text-[11px] font-bold" title="Keluar">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Keluar
+            </button>
+          </div>
+
+          <div class="bg-white/12 backdrop-blur-md border border-white/15 rounded-3xl p-4 relative z-10">
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-emerald-100">Total Tabungan Terkumpul</span>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-[#06372C]">${PL.esc(m.paket)}</span>
+            </div>
+            <div class="text-2xl font-extrabold text-white mt-0.5">${PL.fmtRp(st.totalRp)}</div>
+            <div class="mt-3 flex items-center gap-2">
+              <div class="flex-1 h-2.5 bg-white/20 rounded-full overflow-hidden">
+                <div class="h-full gold-fab rounded-full" style="width:${st.pct}%"></div>
+              </div>
+              <span class="text-xs font-extrabold text-amber-200">${st.pct}%</span>
+            </div>
+            <div class="flex justify-between text-[11px] text-emerald-100 mt-1.5">
+              <span>${st.totalHari} / ${st.target} hari tercapai</span>
+              <span>Sisa ${st.sisaHari} hari</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 -mt-9 space-y-4 safe-pb relative z-20">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white rounded-3xl p-3.5 shadow-card">
+              <div class="text-[11px] font-semibold text-slate-500">Setoran / Hari</div>
+              <div class="text-base font-extrabold text-[#06372C] mt-0.5">${PL.fmtRp(st.setoran)}</div>
+            </div>
+            <div class="bg-white rounded-3xl p-3.5 shadow-card">
+              <div class="text-[11px] font-semibold text-slate-500">Sisa Menuju Lunas</div>
+              <div class="text-base font-extrabold text-amber-600 mt-0.5">${PL.fmtRp(st.sisaRp)}</div>
+            </div>
+          </div>
+
+          ${st.pendingCount > 0 ? `<button onclick="switchTab('mutasi')" class="w-full text-left cream-card border border-amber-300 rounded-2xl p-3 text-xs text-amber-900 font-semibold flex items-center justify-between gap-2">
+            <span>⏳ Ada <b>${st.pendingCount} konfirmasi transfer</b> (${PL.fmtRp(st.pendingRp)}) menunggu verifikasi.</span>
+            <span class="px-2 py-1 rounded-xl bg-amber-400 text-[#06372C] text-[10px] font-extrabold shrink-0">Edit / Batal ›</span>
+          </button>` : ''}
+
+          <button onclick="switchTab('confirm')" class="w-full gold-banner rounded-3xl p-4 text-left text-white shadow-soft flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold uppercase text-amber-100">Mudah &amp; Tercatat</div>
+              <div class="text-base font-extrabold">Konfirmasi Setoran Transfer</div>
+            </div>
+            <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"><i data-lucide="send" class="w-5 h-5"></i></div>
+          </button>
+
+          <button onclick="switchTab('catalog')" class="w-full bg-white rounded-3xl p-4 shadow-card flex items-center justify-between text-left border border-emerald-100">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="gift" class="w-5 h-5"></i></div>
+              <div>
+                <div class="font-bold text-sm text-[#06372C]">Lihat Isi &amp; Foto Paket</div>
+                <div class="text-[11px] text-slate-500">Ketuk paket untuk lihat detail barang</div>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
+          </button>
+
+          <div class="bg-white rounded-3xl p-4 shadow-card flex items-center justify-between">
+            <div class="flex items-center gap-3 min-w-0">
+              <img src="${ag.foto || '../shared/icons/agen-192.png'}" class="w-11 h-11 rounded-full object-cover shadow-card shrink-0" alt="${PL.esc(ag.nama)}" />
+              <div class="min-w-0">
+                <div class="text-[10px] font-semibold text-slate-400 uppercase">Agen Penanggung Jawab</div>
+                <div class="font-bold text-sm text-[#06372C] truncate">${PL.esc(ag.nama)}</div>
+                <div class="text-xs text-slate-500">${PL.esc(ag.wa || '-')}</div>
+              </div>
+            </div>
+            ${ag.wa ? `<a href="${PL.waLink(ag.wa, waMsg)}" target="_blank" class="px-3.5 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4"></i> Chat WA</a>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function renderMutasi(mid) {
+      const st = PL.memberStats(mid);
+      const list = st.transactions.slice().sort((a,b) => (a.tgl||'').localeCompare(b.tgl||''));
+      const verified = list.filter(t => (t.status || 'verified') === 'verified');
+      const tunai = verified.filter(t => /tunai/i.test(t.ket || '')).reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+      const tf = verified.filter(t => !/tunai/i.test(t.ket || '')).reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+      const firstDate = verified.length ? PL.fmtDate(verified[0].tgl) : '-';
+      const lastDate = verified.length ? PL.fmtDate(verified[verified.length - 1].tgl) : '-';
+      const isLunas = st.totalHari >= st.target;
+
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h1 class="text-lg font-extrabold text-white">Mutasi Setoran</h1>
+              <p class="text-xs text-emerald-100">${list.length} riwayat · ${firstDate} s/d ${lastDate}</p>
+            </div>
+            <button type="button" onclick="saveMutasiJpg('${PL.esc(mid)}')"
+              class="px-3 py-2 rounded-2xl gold-fab text-white text-[11px] font-bold shadow-card flex items-center gap-1.5 shrink-0">
+              <i data-lucide="image-down" class="w-4 h-4"></i> Save JPG
+            </button>
+          </div>
+        </div>
+        <div class="px-4 py-4 space-y-3 safe-pb">
+          <div class="bg-white rounded-3xl p-4 shadow-card border border-slate-100 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-[#06372C]">Ringkasan Tabungan (${st.totalHari}/${st.target} hr)</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${isLunas ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
+                ${isLunas ? 'Lunas' : 'Belum Lunas'}
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2.5 rounded-2xl bg-slate-50">
+                <div class="text-[10px] text-slate-500 font-semibold">Transfer</div>
+                <div class="font-extrabold text-sky-700 mt-0.5">${PL.fmtRp(tf)}</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-slate-50">
+                <div class="text-[10px] text-slate-500 font-semibold">Setor Tunai</div>
+                <div class="font-extrabold text-emerald-700 mt-0.5">${PL.fmtRp(tunai)}</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-emerald-50">
+                <div class="text-[10px] text-emerald-800 font-semibold">Jumlah Setoran</div>
+                <div class="font-extrabold text-[#06372C] mt-0.5">${PL.fmtRp(st.totalRp)}</div>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-amber-50">
+                <div class="text-[10px] text-amber-800 font-semibold">Sisa</div>
+                <div class="font-extrabold text-amber-700 mt-0.5">${PL.fmtRp(st.sisaRp)}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            ${list.slice().reverse().map(t => {
+              const isPending = t.status === 'pending';
+              return `<div class="bg-white rounded-2xl p-3.5 shadow-card border ${isPending ? 'border-amber-300' : 'border-transparent'}">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-2.5 min-w-0">
+                    ${t.bukti ? `<img src="${t.bukti}" onclick="zoomPhoto(this.src, 'Bukti Transfer')" class="w-12 h-12 rounded-xl object-cover shrink-0 shadow-card cursor-zoom-in" alt="Bukti" />` : ''}
+                    <div class="min-w-0">
+                      <div class="font-bold text-xs text-[#06372C]">${PL.fmtDate(t.tgl)} · ${t.hari} hari</div>
+                      <div class="text-[10px] text-slate-500 mt-0.5">${PL.esc(t.ket)} · ${isPending ? '<b class="text-amber-600">Menunggu Verifikasi</b>' : '<b class="text-emerald-700">Terverifikasi</b>'}</div>
+                      ${t.bukti ? '<div class="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Bukti terlampir</div>' : ''}
+                    </div>
+                  </div>
+                  <div class="font-extrabold text-sm text-emerald-700 shrink-0">${PL.fmtRp(t.jumlah)}</div>
+                </div>
+                ${isPending ? `<div class="flex justify-end gap-2 mt-2.5 pt-2 border-t border-slate-100">
+                  <button onclick="openEditPending('${PL.esc(t.id)}')" class="px-3 py-1 rounded-xl bg-amber-50 text-amber-800 text-[11px] font-bold">Edit</button>
+                  <button onclick="cancelPendingTx('${PL.esc(t.id)}')" class="px-3 py-1 rounded-xl bg-rose-50 text-rose-600 text-[11px] font-bold">Batalkan</button>
+                </div>` : ''}
+              </div>`;
+            }).join('')}
+          </div>
+          ${list.length===0 ? '<div class="text-center text-sm text-slate-400 py-12">Belum ada setoran tercatat.</div>' : ''}
+        </div>`;
+    }
+
+    function renderConfirm(mid) {
+      const m = PL.getMember(mid);
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <h1 class="text-lg font-extrabold text-white">Konfirmasi Transfer</h1>
+          <p class="text-xs text-emerald-100">Kirim bukti agar segera diverifikasi Admin</p>
+        </div>
+        <div class="px-4 py-4 safe-pb">
+          <form id="cf-form" class="bg-white rounded-3xl p-4 shadow-card space-y-3">
+            <div>
+              <label class="text-[11px] font-bold text-slate-500">Tanggal Transfer</label>
+              <input id="cf-tgl" type="date" value="${PL.todayIso()}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500">Bayar Untuk Berapa Hari (${PL.fmtRp(m.setoran)}/hari)</label>
+              <input id="cf-hari" type="number" min="1" value="1" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-500 block mb-1">Lampirkan Bukti Transfer (Foto / Screenshot)</label>
+              <div class="flex items-center gap-3 p-2.5 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/40">
+                <img id="cf-bukti-prev" class="w-16 h-16 rounded-xl object-cover shadow-card shrink-0 hidden" alt="Pratinjau Bukti" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex flex-wrap gap-2">
+                    <label class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-bold cursor-pointer inline-flex items-center gap-1.5">
+                      <i data-lucide="camera" class="w-3.5 h-3.5"></i> Pilih / Foto Bukti
+                      <input id="cf-bukti-in" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button type="button" id="cf-bukti-del" class="px-2.5 py-2 rounded-xl bg-slate-200 text-slate-600 text-[11px] font-bold hidden">Hapus</button>
+                  </div>
+                  <div id="cf-bukti-hint" class="text-[10px] text-slate-500 mt-1">Foto otomatis dikompres agar cepat terkirim.</div>
+                </div>
+              </div>
+            </div>
+            <div id="cf-prev" class="p-3 rounded-2xl bg-emerald-50 text-emerald-800 text-sm font-extrabold text-center"></div>
+            <button type="submit" class="w-full py-3.5 rounded-2xl gold-banner text-white font-extrabold text-sm shadow-card">Kirim Konfirmasi Setoran</button>
+          </form>
+        </div>`;
+    }
+
+    function renderCatalog() {
+      const pkgs = PL.getState().packages || [];
+      return `
+        <div class="emerald-header px-4 pt-5 pb-5">
+          <h1 class="text-lg font-extrabold text-white">Katalog Paket Lebaran</h1>
+          <p class="text-xs text-emerald-100">Ketuk kartu paket untuk melihat isi &amp; foto barang</p>
+        </div>
+        <div class="px-4 py-4 grid grid-cols-2 gap-3 safe-pb">
+          ${pkgs.map((p, i) => {
+            const itemCount = Array.isArray(p.items) ? p.items.length : 0;
+            return `
+            <button type="button" onclick="openPackageDetail('${PL.esc(p.id)}')"
+              class="arch-card arch-bg-${i % 3} p-4 text-white shadow-card text-left flex flex-col justify-between active:scale-[0.98] transition overflow-hidden relative">
+              <div>
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-[#06372C]">${PL.esc(p.badge || 'PAKET')}</span>
+                  ${itemCount > 0 ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/20 text-white">${itemCount} item</span>` : ''}
+                </div>
+                ${p.foto ? `<img src="${p.foto}" alt="${PL.esc(p.nama)}" class="w-full h-24 object-cover rounded-2xl mt-2.5 ring-1 ring-white/20" />` : ''}
+                <div class="font-extrabold text-base mt-2.5">${PL.esc(p.nama)}</div>
+                <div class="text-[11px] text-white/85 mt-1 leading-snug">${PL.esc(p.isi)}</div>
+              </div>
+              <div class="mt-3 pt-2.5 border-t border-white/15">
+                <div class="text-sm font-extrabold text-amber-200">${PL.fmtRp(p.setoran)}/hr</div>
+                <div class="flex items-center justify-between mt-0.5">
+                  <span class="text-[10px] text-white/75">Total: ${PL.fmtRp(p.total)}</span>
+                  <span class="text-[10px] font-bold text-amber-200 underline">Lihat ›</span>
+                </div>
+              </div>
+            </button>`;
+          }).join('')}
+        </div>`;
+    }
+
+    window.openPackageDetail = (pkgId) => {
+      const p = (PL.getState().packages || []).find(x => String(x.id) === String(pkgId));
+      if (!p) return;
+      const items = Array.isArray(p.items) ? p.items : [];
+      const mid = activeMemberId();
+      const m = PL.getMember(mid);
+      const ag = m ? PL.getState().agents.find(a => a.id === m.agen) : null;
+      const waMsg = m ? `Assalamualaikum ${ag ? ag.nama : ''}, saya *${m.nama}* ingin bertanya tentang isi paket *${p.nama}*.` : '';
+
+      openModal(`
+        <div class="flex items-start justify-between gap-2 mb-3">
+          <div>
+            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">${PL.esc(p.badge || 'PAKET')}</span>
+            <h3 class="font-extrabold text-xl text-[#06372C] mt-1">${PL.esc(p.nama)}</h3>
+            <p class="text-xs text-slate-500 mt-0.5">${PL.esc(p.isi)}</p>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        ${p.foto ? `<img src="${p.foto}" onclick="zoomPhoto(this.src, '${PL.esc(p.nama)}')" class="w-full h-44 object-cover rounded-2xl mb-3 shadow-card cursor-zoom-in" alt="${PL.esc(p.nama)}" />` : ''}
+
+        <div class="grid grid-cols-2 gap-2 mb-4">
+          <div class="p-3 rounded-2xl bg-emerald-50">
+            <div class="text-[10px] font-semibold text-emerald-700">Setoran / Hari</div>
+            <div class="text-sm font-extrabold text-[#06372C]">${PL.fmtRp(p.setoran)}</div>
+          </div>
+          <div class="p-3 rounded-2xl bg-amber-50">
+            <div class="text-[10px] font-semibold text-amber-700">Target ${p.target || 315} Hari</div>
+            <div class="text-sm font-extrabold text-[#06372C]">${PL.fmtRp(p.total)}</div>
+          </div>
+        </div>
+
+        <h4 class="font-extrabold text-sm text-[#06372C] mb-2">Rincian Isi Barang (${items.length})</h4>
+        ${items.length > 0 ? `
+          <div class="space-y-2.5 mb-4">
+            ${items.map(it => `
+              <div class="flex items-center gap-3 p-2.5 rounded-2xl border border-slate-100 bg-slate-50/70">
+                ${it.foto
+                  ? `<img src="${it.foto}" onclick="zoomPhoto(this.src, '${PL.esc(it.nama)}')" class="w-16 h-16 rounded-xl object-cover shrink-0 shadow-card cursor-zoom-in" alt="${PL.esc(it.nama)}" />`
+                  : `<div class="w-16 h-16 rounded-xl bg-emerald-100/70 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="package" class="w-6 h-6"></i></div>`
+                }
+                <div class="min-w-0 flex-1">
+                  <div class="font-bold text-sm text-[#06372C]">${PL.esc(it.nama)}</div>
+                  ${it.merek ? `<div class="text-[10px] font-semibold text-emerald-700">Merek: ${PL.esc(it.merek)}</div>` : ''}
+                  ${it.qty ? `<div class="text-[11px] font-bold text-amber-700 mt-0.5">Jumlah: ${PL.esc(it.qty)}${it.satuan ? ' ' + PL.esc(it.satuan) : ''}</div>` : ''}
+                  ${it.ket ? `<div class="text-[11px] text-slate-500 mt-0.5">${PL.esc(it.ket)}</div>` : ''}
+                </div>
+              </div>`).join('')}
+          </div>`
+          : `<div class="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500 mb-4">
+              Rincian barang &amp; foto untuk paket ini sedang diperbarui oleh Admin.
+            </div>`}
+
+        <div class="flex gap-2">
+          ${ag && ag.wa ? `<a href="${PL.waLink(ag.wa, waMsg)}" target="_blank" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4"></i> Tanya Agen</a>` : ''}
+          <button onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold">Tutup</button>
+        </div>
+      `);
+    };
+
+    window.zoomPhoto = (src, title) => {
+      openModal(`
+        <div class="text-center">
+          <div class="flex items-center justify-between mb-2">
+            <div class="font-bold text-sm text-[#06372C] truncate">${PL.esc(title || 'Foto Barang')}</div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <img src="${src}" class="w-full max-h-[70vh] object-contain rounded-2xl bg-slate-100" alt="${PL.esc(title)}" />
+        </div>
+      `);
+    };
+
+    function renderBottomNav() {
+      const items = [
+        ['home', 'Kartu', 'home'],
+        ['mutasi', 'Mutasi', 'receipt'],
+        ['confirm', 'Konfirmasi', 'send'],
+        ['catalog', 'Paket', 'gift']
+      ];
+      return `<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white/95 backdrop-blur border-t border-slate-100 bottom-nav-shadow px-2 py-2 flex items-center justify-around z-40">
+        ${items.map(([id, lbl, icon]) => `<button onclick="switchTab('${id}')" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl ${tab===id ? 'text-[#06372C] bg-emerald-50' : 'text-slate-400'}">
+          <i data-lucide="${icon}" class="w-5 h-5"></i>
+          <span class="text-[10px] font-bold">${lbl}</span>
+        </button>`).join('')}
+      </nav>`;
+    }
+
+    function render() {
+      const mid = activeMemberId();
+      if (!mid || !PL.getMember(mid)) { renderLogin(); return; }
+      let body = '';
+      if (tab === 'home') body = renderHome(mid);
+      else if (tab === 'mutasi') body = renderMutasi(mid);
+      else if (tab === 'confirm') body = renderConfirm(mid);
+      else if (tab === 'catalog') body = renderCatalog();
+
+      document.getElementById('app').innerHTML = body + renderBottomNav();
+      lucide.createIcons();
+
+      const cf = document.getElementById('cf-form');
+      if (cf) {
+        const m = PL.getMember(mid);
+        let tempBukti = '';
+        const bIn = document.getElementById('cf-bukti-in');
+        const bPrev = document.getElementById('cf-bukti-prev');
+        const bDel = document.getElementById('cf-bukti-del');
+        const bHint = document.getElementById('cf-bukti-hint');
+        bIn.addEventListener('change', (e) => {
+          const f = e.target.files[0]; if (!f) return;
+          PL.compressImage(f, 720, (url) => {
+            tempBukti = url;
+            bPrev.src = url;
+            bPrev.classList.remove('hidden');
+            bDel.classList.remove('hidden');
+            bHint.textContent = 'Bukti transfer siap dikirim.';
+          }, 0.72);
+        });
+        bDel.addEventListener('click', () => {
+          tempBukti = '';
+          bPrev.src = '';
+          bPrev.classList.add('hidden');
+          bDel.classList.add('hidden');
+          bHint.textContent = 'Foto otomatis dikompres agar cepat terkirim.';
+        });
+        const upd = () => {
+          const h = parseInt(document.getElementById('cf-hari').value, 10) || 0;
+          document.getElementById('cf-prev').textContent = 'Total Transfer: ' + PL.fmtRp(m.setoran * h);
+        };
+        document.getElementById('cf-hari').addEventListener('input', upd);
+        upd();
+        cf.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const hari = parseInt(document.getElementById('cf-hari').value, 10) || 1;
+          PL.getState().transactions.push({
+            id: PL.genId('TF'),
+            tgl: document.getElementById('cf-tgl').value,
+            agen: m.agen, member: m.id, paket: m.paket,
+            setoran: m.setoran, hari, jumlah: m.setoran * hari,
+            ket: 'Transfer', status: 'pending',
+            bukti: tempBukti
+          });
+          PL.save();
+          switchTab('home');
+          PL.showNotif('Konfirmasi Terkirim', `Transfer ${PL.fmtRp(m.setoran * hari)} menunggu verifikasi Admin.`, 'amber');
+        });
+      }
+    }
+
+    window.openEditPending = (txId) => {
+      const s = PL.getState();
+      const t = s.transactions.find(x => x.id === txId && x.status === 'pending');
+      if (!t) return;
+      let tempBukti = t.bukti || '';
+      openModal(`
+        <h3 class="font-extrabold text-base text-[#06372C] mb-3">Edit Konfirmasi Transfer</h3>
+        <form id="ep-form" class="space-y-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-500">Tanggal Transfer</label>
+            <input id="ep-tgl" type="date" value="${PL.esc(t.tgl)}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-500">Jumlah Hari (${PL.fmtRp(t.setoran)}/hari)</label>
+            <input id="ep-hari" type="number" min="1" value="${t.hari}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm mt-1" required />
+          </div>
+          <div class="flex items-center gap-3 p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+            <img id="ep-bukti-prev" src="${tempBukti}" class="w-14 h-14 rounded-xl object-cover shrink-0 ${tempBukti ? '' : 'hidden'}" />
+            <div class="flex gap-2">
+              <label class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold cursor-pointer">
+                ${tempBukti ? 'Ganti Bukti' : 'Upload Bukti'}
+                <input id="ep-bukti-in" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button type="button" id="ep-bukti-del" class="px-2.5 py-1.5 rounded-xl bg-slate-200 text-slate-600 text-[11px] font-bold ${tempBukti ? '' : 'hidden'}">Hapus</button>
+            </div>
+          </div>
+          <div id="ep-prev" class="p-3 rounded-2xl bg-emerald-50 text-emerald-800 text-xs font-extrabold text-center"></div>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold">Batal</button>
+            <button type="submit" class="flex-1 py-3 rounded-2xl emerald-header text-white text-xs font-bold">Simpan Perubahan</button>
+          </div>
+        </form>`);
+      const upd = () => {
+        const h = parseInt(document.getElementById('ep-hari').value, 10) || 0;
+        document.getElementById('ep-prev').textContent = 'Total Transfer: ' + PL.fmtRp(t.setoran * h);
+      };
+      document.getElementById('ep-hari').addEventListener('input', upd);
+      upd();
+      document.getElementById('ep-bukti-in').addEventListener('change', (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        PL.compressImage(f, 720, (url) => {
+          tempBukti = url;
+          const pr = document.getElementById('ep-bukti-prev');
+          pr.src = url; pr.classList.remove('hidden');
+          document.getElementById('ep-bukti-del').classList.remove('hidden');
+        }, 0.72);
+      });
+      document.getElementById('ep-bukti-del').addEventListener('click', () => {
+        tempBukti = '';
+        const pr = document.getElementById('ep-bukti-prev');
+        pr.src = ''; pr.classList.add('hidden');
+        document.getElementById('ep-bukti-del').classList.add('hidden');
+      });
+      document.getElementById('ep-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const hari = parseInt(document.getElementById('ep-hari').value, 10) || 1;
+        t.tgl = document.getElementById('ep-tgl').value;
+        t.hari = hari;
+        t.jumlah = t.setoran * hari;
+        t.bukti = tempBukti;
+        PL.save(); closeModal(); PL.showToast('Konfirmasi transfer diperbarui!');
+      });
+    };
+
+    window.cancelPendingTx = (txId) => {
+      if (!confirm('Batalkan konfirmasi transfer ini?')) return;
+      const s = PL.getState();
+      s.transactions = s.transactions.filter(x => !(x.id === txId && x.status === 'pending'));
+      PL.save();
+      PL.showToast('Konfirmasi transfer dibatalkan.');
+    };
+
+    window.saveMutasiJpg = (mid) => {
+      const st = PL.memberStats(mid);
+      const m = st.member;
+      if (!m) return;
+      const ag = PL.getState().agents.find(a => a.id === m.agen) || { nama: m.agen };
+      // Urut dari tanggal pertama setor sampai tanggal setor terbaru
+      const verified = st.transactions
+        .filter(t => (t.status || 'verified') === 'verified')
+        .slice()
+        .sort((a, b) => (a.tgl || '').localeCompare(b.tgl || ''));
+      const tunai = verified.filter(t => /tunai/i.test(t.ket || '')).reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+      const tf = verified.filter(t => !/tunai/i.test(t.ket || '')).reduce((sum, t) => sum + (Number(t.jumlah) || 0), 0);
+      const firstDate = verified.length ? PL.fmtDate(verified[0].tgl) : '-';
+      const lastDate = verified.length ? PL.fmtDate(verified[verified.length - 1].tgl) : '-';
+      const isLunas = st.totalHari >= st.target;
+      const statusText = isLunas ? 'LUNAS' : 'BELUM LUNAS';
+
+      const W = 760;
+      const rowH = 44;
+      const listCount = Math.max(1, verified.length);
+      const H = 205 + 42 + listCount * rowH + 225;
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#F3F6F4';
+      ctx.fillRect(0, 0, W, H);
+
+      // Header Emerald
+      const grad = ctx.createLinearGradient(0, 0, W, 175);
+      grad.addColorStop(0, '#06372C');
+      grad.addColorStop(1, '#0D614D');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 175);
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 17px Inter, Arial, sans-serif';
+      ctx.fillText('KARTU MUTASI SETORAN PAKET LEBARAN', 36, 44);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 30px Inter, Arial, sans-serif';
+      ctx.fillText('#' + m.id + ' · ' + m.nama, 36, 86);
+      ctx.fillStyle = '#D1FAE5';
+      ctx.font = '600 17px Inter, Arial, sans-serif';
+      ctx.fillText(m.paket + ' (' + PL.fmtRp(m.setoran) + '/hr)  •  Agen: ' + ag.nama, 36, 120);
+      ctx.fillStyle = '#FEF3C7';
+      ctx.font = '600 16px Inter, Arial, sans-serif';
+      ctx.fillText('Periode: ' + firstDate + ' s/d ' + lastDate, 36, 150);
+
+      // Table Header
+      const tblY = 195;
+      ctx.fillStyle = '#06372C';
+      ctx.fillRect(28, tblY, W - 56, 42);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 15px Inter, Arial, sans-serif';
+      ctx.fillText('No', 44, tblY + 27);
+      ctx.fillText('Tanggal', 86, tblY + 27);
+      ctx.fillText('Hari', 260, tblY + 27);
+      ctx.fillText('Metode', 345, tblY + 27);
+      ctx.textAlign = 'right';
+      ctx.fillText('Jumlah (Rp)', W - 44, tblY + 27);
+      ctx.textAlign = 'left';
+
+      // Rows
+      const bodyY = tblY + 42;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(28, bodyY, W - 56, listCount * rowH);
+
+      if (verified.length === 0) {
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '600 16px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Belum ada setoran terverifikasi', W / 2, bodyY + 28);
+        ctx.textAlign = 'left';
+      } else {
+        verified.forEach((t, idx) => {
+          const y = bodyY + idx * rowH;
+          if (idx % 2 === 1) {
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(28, y, W - 56, rowH);
+          }
+          ctx.fillStyle = '#64748B';
+          ctx.font = '600 15px Inter, Arial, sans-serif';
+          ctx.fillText(String(idx + 1), 44, y + 28);
+          ctx.fillStyle = '#06372C';
+          ctx.font = 'bold 15px Inter, Arial, sans-serif';
+          ctx.fillText(PL.fmtDate(t.tgl), 86, y + 28);
+          ctx.fillStyle = '#334155';
+          ctx.font = '600 15px Inter, Arial, sans-serif';
+          ctx.fillText(t.hari + ' hr', 260, y + 28);
+          ctx.fillStyle = /tunai/i.test(t.ket || '') ? '#047857' : '#0369A1';
+          ctx.font = 'bold 15px Inter, Arial, sans-serif';
+          ctx.fillText(t.ket || '-', 345, y + 28);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#06372C';
+          ctx.font = 'bold 16px Inter, Arial, sans-serif';
+          ctx.fillText(PL.fmtRp(t.jumlah), W - 44, y + 28);
+          ctx.textAlign = 'left';
+        });
+      }
+
+      // Summary Box
+      const sumY = bodyY + listCount * rowH + 20;
+      const boxW = (W - 56 - 16) / 2;
+      const boxes = [
+        { lbl: 'Transfer', val: PL.fmtRp(tf), bg: '#FFFFFF', fg: '#0369A1', x: 28, y: sumY },
+        { lbl: 'Setor Tunai', val: PL.fmtRp(tunai), bg: '#FFFFFF', fg: '#047857', x: 28 + boxW + 16, y: sumY },
+        { lbl: 'Jumlah Setoran (' + st.totalHari + '/' + st.target + ' hr)', val: PL.fmtRp(st.totalRp), bg: '#ECFDF5', fg: '#06372C', x: 28, y: sumY + 74 },
+        { lbl: 'Sisa Menuju Lunas', val: PL.fmtRp(st.sisaRp), bg: '#FFFBEB', fg: '#B45309', x: 28 + boxW + 16, y: sumY + 74 }
+      ];
+      boxes.forEach(b => {
+        ctx.fillStyle = b.bg;
+        ctx.fillRect(b.x, b.y, boxW, 62);
+        ctx.fillStyle = '#64748B';
+        ctx.font = 'bold 14px Inter, Arial, sans-serif';
+        ctx.fillText(b.lbl, b.x + 18, b.y + 24);
+        ctx.fillStyle = b.fg;
+        ctx.font = 'bold 21px Inter, Arial, sans-serif';
+        ctx.fillText(b.val, b.x + 18, b.y + 50);
+      });
+
+      // Status Pill
+      const stY = sumY + 150;
+      ctx.fillStyle = isLunas ? '#059669' : '#F59E0B';
+      ctx.fillRect(28, stY, W - 56, 48);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isLunas ? '#FFFFFF' : '#06372C';
+      ctx.font = 'bold 20px Inter, Arial, sans-serif';
+      ctx.fillText('STATUS: ' + statusText, W / 2, stY + 31);
+      ctx.textAlign = 'left';
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const safeNama = String(m.nama || 'Member').replace(/[^a-zA-Z0-9]+/g, '_');
+      const fname = `Mutasi_${m.id}_${safeNama}.jpg`;
+
+      let savedNative = false;
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+        try { savedNative = !!window.AndroidBridge.saveBase64File(fname, dataUrl, 'image/jpeg'); } catch (e) {}
+      }
+      if (!savedNative) {
+        try {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => document.body.removeChild(a), 150);
+        } catch (e) {}
+      }
+
+      openModal(`
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-extrabold text-sm text-[#06372C]">Mutasi JPG · ${PL.esc(m.nama)}</h3>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <img src="${dataUrl}" class="w-full rounded-2xl border border-slate-200 mb-3" alt="Mutasi JPG" />
+          <p class="text-[10px] text-slate-500 text-center mb-2.5">Jika belum terunduh otomatis, tekan &amp; tahan gambar lalu pilih <b>Simpan Gambar</b>.</p>
+          <div class="flex gap-2">
+            <a href="${dataUrl}" download="${fname}" class="flex-1 py-3 rounded-2xl emerald-header text-white text-xs font-bold text-center">Unduh JPG</a>
+            <button onclick="closeModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold">Tutup</button>
+          </div>
+        </div>
+      `);
+    };
+
+    window.memLogout = () => { setActiveMember(''); tab = 'home'; tabHistory = ['home']; render(); };
+    window.switchTab = (t) => {
+      if (t !== tab) {
+        tab = t;
+        tabHistory.push(t);
+        if (tabHistory.length > 20) tabHistory.shift();
+        pushNavState('tab');
+      }
+      render();
+      window.scrollTo(0, 0);
+    };
+
+    // Real-time cloud notification popup untuk Member
+    PL.onCloudEvent(({ added, verifiedNow }) => {
+      const mid = activeMemberId();
+      if (!mid) return;
+      const myVer = verifiedNow.filter(t => String(t.member) === String(mid));
+      const myAdd = added.filter(t => String(t.member) === String(mid) && (t.status || 'verified') === 'verified');
+      if (myVer.length > 0) {
+        const tot = myVer.reduce((s, t) => s + (Number(t.jumlah) || 0), 0);
+        PL.showNotif('Setoran Diverifikasi! ✅', `${myVer.length} setoran (${PL.fmtRp(tot)}) sudah masuk ke kartu tabungan Anda.`, 'emerald', () => switchTab('mutasi'));
+      } else if (myAdd.length > 0) {
+        const tot = myAdd.reduce((s, t) => s + (Number(t.jumlah) || 0), 0);
+        PL.showNotif('Setoran Baru Tercatat', `${PL.fmtRp(tot)} ditambahkan ke tabungan Anda.`, 'emerald', () => switchTab('mutasi'));
+      }
+    });
+
+    PL.subscribe(() => { if (activeMemberId()) render(); });
+    try { history.replaceState({ plView: 'tab', tab: 'home' }, ''); } catch (e) {}
+    render();
+  })();
+  </script>
+</body>
+</html>
